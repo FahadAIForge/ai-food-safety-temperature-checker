@@ -1,0 +1,41 @@
+{
+ "business": "Spice House restaurant",
+ "log_date": "2026-12-05",
+ "readings": [
+  {
+   "unit": "Walk-in fridge",
+   "type": "cold",
+   "temp_f": 38
+  },
+  {
+   "unit": "Freezer",
+   "type": "freezer",
+   "temp_f": -2
+  },
+  {
+   "unit": "Hot well (soup)",
+   "type": "hot",
+   "temp_f": 142
+  },
+  {
+   "unit": "Salad prep table",
+   "type": "cold",
+   "temp_f": 47,
+   "hours_in_zone": 2.5
+  },
+  {
+   "unit": "Cooling batch (chicken stock)",
+   "type": "cooling",
+   "stage1_hours": 1.75,
+   "stage1_to_f": 70,
+   "total_hours": 5.5,
+   "total_to_f": 41
+  },
+  {
+   "unit": "Cooked rice",
+   "type": "hot",
+   "temp_f": 118,
+   "hours_in_zone": 4.5
+  }
+ ]
+}

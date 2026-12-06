@@ -1,0 +1,22 @@
+{
+ "business": "Spice House restaurant",
+ "log_date": "2026-12-05",
+ "readings": [
+  {
+   "unit": "Cold unit",
+   "type": "cold",
+   "temp_f": 41
+  },
+  {
+   "unit": "Hot unit",
+   "type": "hot",
+   "temp_f": 135
+  },
+  {
+   "unit": "Prep unit",
+   "type": "cold",
+   "temp_f": 42,
+   "hours_in_zone": 0.5
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "business": "Spice House restaurant",
+ "log_date": "2026-12-05",
+ "readings": [
+  {
+   "unit": "Walk-in fridge",
+   "type": "cold",
+   "temp_f": null
+  }
+ ]
+}

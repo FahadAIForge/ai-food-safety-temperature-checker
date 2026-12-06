@@ -1,0 +1,14 @@
+{
+ "business": "Spice House restaurant",
+ "log_date": "2026-12-05",
+ "readings": [
+  {
+   "unit": "Cooling batch (soup)",
+   "type": "cooling",
+   "stage1_hours": 1.5,
+   "stage1_to_f": 70,
+   "total_hours": 6,
+   "total_to_f": 48
+  }
+ ]
+}
