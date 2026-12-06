@@ -1,0 +1,368 @@
+{
+ "id": "F00dS4fetyChk12",
+ "active": false,
+ "connections": {
+  "Daily Log Webhook": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Validate Log",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Validate Log": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Check Holding Temps",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Check Holding Temps": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Check Cooling Stages",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Check Cooling Stages": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Route: Has Flagged?",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Route: Has Flagged?": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Draft Corrective Actions",
+      "type": "main"
+     }
+    ],
+    [
+     {
+      "index": 0,
+      "node": "Clean Brief",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Draft Corrective Actions": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Parse Brief",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Parse Brief": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Merge",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Clean Brief": {
+   "main": [
+    [
+     {
+      "index": 1,
+      "node": "Merge",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Merge": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Build Safety Report",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Build Safety Report": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Respond \u2014 Safety Report",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "Groq Chat Model": {
+   "ai_languageModel": [
+    [
+     {
+      "index": 0,
+      "node": "Draft Corrective Actions",
+      "type": "ai_languageModel"
+     }
+    ]
+   ]
+  }
+ },
+ "name": "AI Food Safety Temperature Checker",
+ "nodes": [
+  {
+   "id": "0de03503-c37a-461d-ba6e-c6619a4a9b50",
+   "name": "README Note",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    0,
+    0
+   ],
+   "parameters": {
+    "color": 4,
+    "content": "## AI Food Safety Temperature Checker (demo restaurant, Spice House)\nThe restaurant POSTs its daily temperature log (JSON): unit, type (cold / hot / freezer / cooling), temp in \u00b0F, hours already in the danger zone, cooling-stage readings. Code checks every reading deterministically against the FDA Food Code \u2014 cold 41\u00b0F or below SAFE, hot 135\u00b0F or above SAFE, freezer 0\u00b0F or below SAFE; danger zone 41\u2013135\u00b0F, over 4 hours = DISCARD (reheating does not reset the clock); cooling 135\u219270\u00b0F within 2h, then to 41\u00b0F within 6h total \u2014 miss stage 1 = reheat to 165\u00b0F and restart, miss 6h total = DISCARD. Blank temp or missing unit = excluded + UNKNOWN, never guessed. AI writes ONLY the corrective-action brief for flagged units \u2014 nothing is auto-discarded or auto-served, the manager decides. Output: daily safety report SAFE / ACTION / DISCARD / REHEAT-RESTART / UNKNOWN per unit, with the exact rule cited for each verdict. No email/sheet step (no Google APIs on this VM).",
+    "height": 300,
+    "width": 460
+   }
+  },
+  {
+   "id": "15bdddb7-dae2-44b2-9783-b1e0e31c4c3a",
+   "name": "Daily Log Webhook",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    320
+   ],
+   "notes": "POST the daily temperature log here (JSON): {business: 'Spice House restaurant', log_date: '2026-12-05', readings: [{unit: 'Walk-in fridge', type: 'cold', temp_f: 38}, {unit: 'Freezer', type: 'freezer', temp_f: -2}, {unit: 'Hot well (soup)', type: 'hot', temp_f: 142}, {unit: 'Salad prep table', type: 'cold', temp_f: 47, hours_in_zone: 2.5}, {unit: 'Cooling batch (chicken stock)', type: 'cooling', stage1_hours: 1.75, stage1_to_f: 70, total_hours: 5.5, total_to_f: 41}, {unit: 'Cooked rice', type: 'hot', temp_f: 118, hours_in_zone: 4.5}]}.",
+   "parameters": {
+    "httpMethod": "POST",
+    "options": {},
+    "path": "foodsafety",
+    "responseMode": "responseNode"
+   },
+   "webhookId": "a1b2c3d4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+  },
+  {
+   "id": "da0e22be-344f-4c53-989a-3fc44fd3426a",
+   "name": "Validate Log",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    260,
+    320
+   ],
+   "parameters": {
+    "jsCode": "const body = $json.body || $json;\nconst business = body.business || 'Spice House restaurant';\nconst log_date = body.log_date || null;\nconst readings = Array.isArray(body.readings) ? body.readings : [];\nif (!log_date) {\n  throw new Error('Invalid log: log_date is required');\n}\nif (!readings.length) {\n  throw new Error('Invalid log: readings must be a non-empty array');\n}\nreturn [{json: {business, log_date, readings}}];"
+   }
+  },
+  {
+   "id": "7e21c783-b2ea-4b88-bf51-8da93db7c310",
+   "name": "Check Holding Temps",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    520,
+    320
+   ],
+   "parameters": {
+    "jsCode": "const d = $json;\nfunction num(v) { if (v === null || v === undefined || v === '') return null; const n = Number(v); return isFinite(n) ? n : null; }\nfunction verdictFor(r, idx) {\n  const unit = String(r.unit || 'Unknown unit');\n  const type = String(r.type || '').toLowerCase().trim();\n  const temp = num(r.temp_f);\n  const hours = num(r.hours_in_zone);\n  const h = hours === null ? 0 : hours;\n  if (type !== 'cooling' && temp === null) {\n    return {idx, unit, type: type || 'unknown', temp_f: null, hours_in_zone: hours, verdict: 'UNKNOWN', rule: 'No reading \u2014 excluded from the SAFE count, manual check required, never guessed', action: 'Check the unit and sensor by hand before service.'};\n  }\n  if (type === 'cold') {\n    if (temp <= 41) return {idx, unit, type, temp_f: temp, hours_in_zone: h, verdict: 'SAFE', rule: 'FDA Food Code 3-501.16(A)(2) \u2014 cold holding at 41\u00b0F or below', action: null};\n    if (temp <= 135) {\n      if (h > 4) return {idx, unit, type, temp_f: temp, hours_in_zone: h, verdict: 'DISCARD', rule: 'FDA Food Code 3-501.19 \u2014 over 4 hours in the danger zone (41\u2013135\u00b0F); reheating does not reset the clock', action: 'Discard the food now.'};\n      return {idx, unit, type, temp_f: temp, hours_in_zone: h, verdict: 'ACTION', rule: 'FDA Food Code 3-501.19 \u2014 in the danger zone (41\u2013135\u00b0F), under 4 hours so still saveable', action: 'Chill now and re-check in 30 minutes.'};\n    }\n    return {idx, unit, type, temp_f: temp, hours_in_zone: h, verdict: 'ACTION', rule: 'Reading above the danger zone for a cold unit \u2014 verify the unit and sensor', action: 'Verify the sensor and the unit before service.'};\n  }\n  if (type === 'hot') {\n    if (temp >= 135) return {idx, unit, type, temp_f: temp, hours_in_zone: h, verdict: 'SAFE', rule: 'FDA Food Code 3-501.16(A)(1) \u2014 hot holding at 135\u00b0F or above', action: null};\n    if (temp > 41) {\n      if (h > 4) return {idx, unit, type, temp_f: temp, hours_in_zone: h, verdict: 'DISCARD', rule: 'FDA Food Code 3-501.19 \u2014 over 4 hours in the danger zone (41\u2013135\u00b0F); reheating does not reset the clock', action: 'Discard the food now.'};\n      return {idx, unit, type, temp_f: temp, hours_in_zone: h, verdict: 'ACTION', rule: 'FDA Food Code 3-501.19 \u2014 in the danger zone (41\u2013135\u00b0F), under 4 hours so still saveable', action: 'Reheat to 165\u00b0F and re-check, or chill now.'};\n    }\n    return {idx, unit, type, temp_f: temp, hours_in_zone: h, verdict: 'ACTION', rule: 'Below 135\u00b0F hot holding \u2014 food is cooling into the danger zone', action: 'Reheat to 165\u00b0F and re-check before service.'};\n  }\n  if (type === 'freezer') {\n    if (temp <= 0) return {idx, unit, type, temp_f: temp, hours_in_zone: h, verdict: 'SAFE', rule: 'Freezer at 0\u00b0F or below', action: null};\n    if (temp <= 41) return {idx, unit, type, temp_f: temp, hours_in_zone: h, verdict: 'ACTION', rule: 'Freezer above 0\u00b0F \u2014 frozen food is at risk', action: 'Check the freezer unit now; move stock if it keeps rising.'};\n    if (h > 4) return {idx, unit, type, temp_f: temp, hours_in_zone: h, verdict: 'DISCARD', rule: 'FDA Food Code 3-501.19 \u2014 over 4 hours in the danger zone (41\u2013135\u00b0F); reheating does not reset the clock', action: 'Discard the food now.'};\n    return {idx, unit, type, temp_f: temp, hours_in_zone: h, verdict: 'ACTION', rule: 'FDA Food Code 3-501.19 \u2014 in the danger zone (41\u2013135\u00b0F), under 4 hours so still saveable', action: 'Chill now and re-check in 30 minutes.'};\n  }\n  return {idx, unit, type: type || 'unknown', temp_f: temp, hours_in_zone: h, verdict: 'UNKNOWN', rule: 'Unit type not recognised \u2014 cannot check against the Food Code', action: 'Check the unit by hand before service.'};\n}\nconst verdicts = [];\nconst cooling = [];\nfor (let i = 0; i < d.readings.length; i++) {\n  const r = d.readings[i];\n  if (String(r.type || '').toLowerCase().trim() === 'cooling') {\n    const c = Object.assign({}, r);\n    c._idx = i;\n    cooling.push(c);\n  } else verdicts.push(verdictFor(r, i));\n}\nreturn [{json: {business: d.business, log_date: d.log_date, verdicts, cooling}}];"
+   }
+  },
+  {
+   "id": "f6f8ddab-eb56-42da-a790-26c75de0756a",
+   "name": "Check Cooling Stages",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    780,
+    320
+   ],
+   "parameters": {
+    "jsCode": "const d = $json;\nfunction num(v) { if (v === null || v === undefined || v === '') return null; const n = Number(v); return isFinite(n) ? n : null; }\nconst verdicts = d.verdicts.slice();\nfor (const r of d.cooling) {\n  const unit = String(r.unit || 'Unknown unit');\n  const idx = (r._idx === undefined || r._idx === null) ? verdicts.length : r._idx;\n  const s1h = num(r.stage1_hours);\n  const s1f = num(r.stage1_to_f);\n  const th = num(r.total_hours);\n  const tf = num(r.total_to_f);\n  if (s1h === null || s1f === null || th === null || tf === null) {\n    verdicts.push({idx, unit, type: 'cooling', stage1_hours: s1h, stage1_to_f: s1f, total_hours: th, total_to_f: tf, verdict: 'UNKNOWN', rule: 'Cooling readings incomplete \u2014 excluded from the SAFE count, manual check required, never guessed', action: 'Check the batch by hand before service.'});\n    continue;\n  }\n  if (s1f > 70 && s1h >= 2) {\n    verdicts.push({idx, unit, type: 'cooling', stage1_hours: s1h, stage1_to_f: s1f, total_hours: th, total_to_f: tf, verdict: 'REHEAT-RESTART', rule: 'FDA Food Code 3-501.14 \u2014 missed 70\u00b0F within 2 hours of cooling', action: 'Reheat to 165\u00b0F and restart the cooling clock, or discard.'});\n  } else if (tf > 41 && th >= 6) {\n    verdicts.push({idx, unit, type: 'cooling', stage1_hours: s1h, stage1_to_f: s1f, total_hours: th, total_to_f: tf, verdict: 'DISCARD', rule: 'FDA Food Code 3-501.14 \u2014 missed 41\u00b0F within 6 hours total; no reheat exception', action: 'Discard the batch now.'});\n  } else if (tf <= 41 && th <= 6) {\n    verdicts.push({idx, unit, type: 'cooling', stage1_hours: s1h, stage1_to_f: s1f, total_hours: th, total_to_f: tf, verdict: 'SAFE', rule: 'FDA Food Code 3-501.14 \u2014 cooled 135\u219270\u00b0F within 2 hours, then to 41\u00b0F within 6 hours total', action: null});\n  } else {\n    verdicts.push({idx, unit, type: 'cooling', stage1_hours: s1h, stage1_to_f: s1f, total_hours: th, total_to_f: tf, verdict: 'ACTION', rule: 'FDA Food Code 3-501.14 \u2014 still cooling; the 6-hour clock is running', action: 'Keep cooling and re-check at the 6-hour mark.'});\n  }\n}\n// Restore the log's original reading order (cooling verdicts were checked last).\nverdicts.sort((a, b) => a.idx - b.idx);\nfor (const v of verdicts) delete v.idx;\nconst counts = {safe: 0, action: 0, discard: 0, reheat: 0, unknown: 0};\nfor (const v of verdicts) {\n  if (v.verdict === 'SAFE') counts.safe++;\n  else if (v.verdict === 'ACTION') counts.action++;\n  else if (v.verdict === 'DISCARD') counts.discard++;\n  else if (v.verdict === 'REHEAT-RESTART') counts.reheat++;\n  else counts.unknown++;\n}\nconst flagged = verdicts.filter(v => v.verdict !== 'SAFE');\nconst flaggedSummary = flagged.map(v => v.unit + ' \u2014 ' + v.verdict + ': ' + v.rule + ' Action: ' + v.action).join(' | ');\nconst hasFlagged = flagged.length > 0;\nreturn [{json: {business: d.business, log_date: d.log_date, verdicts, counts, flagged, flaggedSummary, hasFlagged}}];"
+   }
+  },
+  {
+   "id": "6229de11-a890-4997-a90f-805876a77719",
+   "name": "Route: Has Flagged?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1040,
+    320
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "7a5026fe-af90-4f4c-9191-ddc31bdfe3de",
+       "leftValue": "={{ $json.hasFlagged }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "looseTypeValidation": false,
+    "options": {}
+   }
+  },
+  {
+   "id": "b94002fc-ca90-4f9b-8508-08f09cd31002",
+   "name": "Draft Corrective Actions",
+   "type": "@n8n/n8n-nodes-langchain.agent",
+   "typeVersion": 3.1,
+   "position": [
+    1300,
+    160
+   ],
+   "parameters": {
+    "promptType": "define",
+    "text": "={{ '<context>You are the kitchen-safety assistant for a restaurant. A deterministic checker has already tested every temperature reading against the FDA Food Code \u2014 your only job is to write the short corrective-action brief for the flagged units. Nothing is auto-discarded or auto-served; the manager decides.</context>' + '<task>Write the corrective-action brief, plain text only, no JSON, no markdown.</task>' + '<input>Business: ' + $json.business + '. Log date: ' + $json.log_date + '. Flagged units: ' + $json.flaggedSummary + '.</input>' + '<rules>Cover ONLY the flagged units exactly as given \u2014 never change a temperature, a time, or a verdict, and never invent a reading. For each flagged unit give one line: what to do now and by when. Keep it under 120 words, plain and direct. Never claim the food is safe to serve when a unit is flagged DISCARD or UNKNOWN.</rules>' }}",
+    "options": {
+     "systemMessage": "You are the kitchen-safety assistant for a restaurant. Return ONLY the corrective-action brief text \u2014 no JSON, no markdown, no extra commentary."
+    }
+   }
+  },
+  {
+   "id": "217b97cb-3b03-47c4-a8a8-84733b2f0fcc",
+   "name": "Parse Brief",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1560,
+    160
+   ],
+   "parameters": {
+    "jsCode": "// The AI Agent outputs {output: '<text>'} \u2014 recover the brief via the checked item.\nconst base = $('Check Cooling Stages').first().json;\nconst raw = $json.output;\nlet brief = '';\nif (typeof raw === 'string') brief = raw.trim();\nelse if (raw && typeof raw === 'object') brief = (raw.brief || raw.text || '').toString().trim();\nif (!brief) {\n  brief = 'Flagged units need action before service: ' + base.flagged.map(v => v.unit + ' (' + v.verdict + ') \u2014 ' + v.action).join('; ');\n}\nconst summary = base.counts.safe + ' SAFE, ' + base.counts.action + ' ACTION, ' + base.counts.discard + ' DISCARD, ' + base.counts.reheat + ' REHEAT-RESTART, ' + base.counts.unknown + ' UNKNOWN out of ' + base.verdicts.length + ' units checked.';\nreturn {json: Object.assign({}, base, {brief, summary})};",
+    "mode": "runOnceForEachItem"
+   }
+  },
+  {
+   "id": "aaa08631-8a07-44a9-a9e0-0b742904e97b",
+   "name": "Clean Brief",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1300,
+    480
+   ],
+   "parameters": {
+    "jsCode": "const d = $json;\nconst summary = d.counts.safe + ' SAFE, 0 flagged out of ' + d.verdicts.length + ' units checked \u2014 every unit is within its FDA Food Code limit.';\nreturn {json: Object.assign({}, d, {brief: 'No flagged units \u2014 every reading is within its FDA Food Code limit. Nothing to fix before service.', summary})};",
+    "mode": "runOnceForEachItem"
+   }
+  },
+  {
+   "id": "33f667b7-6086-4fad-bccc-3a35d4997ef7",
+   "name": "Merge",
+   "type": "n8n-nodes-base.merge",
+   "typeVersion": 3,
+   "position": [
+    1820,
+    320
+   ],
+   "parameters": {
+    "mode": "append",
+    "numberInputs": 2,
+    "options": {}
+   }
+  },
+  {
+   "id": "d00398fa-68eb-4453-8466-6ddd4aa92e8c",
+   "name": "Groq Chat Model",
+   "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+   "typeVersion": 1,
+   "position": [
+    2080,
+    160
+   ],
+   "parameters": {
+    "model": "openai/gpt-oss-120b",
+    "options": {
+     "temperature": 0.3,
+     "maxTokensToSample": 8000
+    }
+   },
+   "credentials": {
+    "groqApi": {
+     "id": "7JX1ltl0qs1xrSEY",
+     "name": "Groq account"
+    }
+   }
+  },
+  {
+   "id": "70e054ae-bbfd-4053-b274-c051d26a114f",
+   "name": "Build Safety Report",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2080,
+    320
+   ],
+   "parameters": {
+    "jsCode": "// Report data comes from the Merge node (Parse Brief or Clean Brief).\nconst d = $('Merge').first().json;\nfunction esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }\nfunction readingCell(v) {\n  if (v.type === 'cooling') return '135\u2192' + v.stage1_to_f + '\u00b0F in ' + v.stage1_hours + 'h, then ' + v.total_to_f + '\u00b0F in ' + v.total_hours + 'h total';\n  if (v.temp_f === null || v.temp_f === undefined) return 'no reading';\n  let s = v.temp_f + '\u00b0F';\n  if (v.hours_in_zone) s += ' (' + v.hours_in_zone + 'h in zone)';\n  return s;\n}\nconst rows = d.verdicts.map(v => '<tr><td>' + esc(v.unit) + '</td><td>' + esc(v.type) + '</td><td>' + esc(readingCell(v)) + '</td><td><b>' + v.verdict + '</b></td><td>' + esc(v.rule) + '</td><td>' + esc(v.action || '\u2014') + '</td></tr>').join('');\nconst html = '<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Food Safety Report</title><style>body{font-family:Arial,sans-serif;margin:32px;color:#222}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:8px;text-align:left}th{background:#f2f2f2}pre{background:#f7f7f7;padding:16px;white-space:pre-wrap}</style></head><body><h1>Daily Food Safety Report \u2014 ' + esc(d.business) + '</h1><p>Log date: <b>' + esc(d.log_date) + '</b> \u00b7 ' + esc(d.summary) + '</p><h2>Units checked</h2><table><tr><th>Unit</th><th>Type</th><th>Reading</th><th>Verdict</th><th>Rule (FDA Food Code)</th><th>Action</th></tr>' + rows + '</table><h2>Corrective-action brief (manager decides \u2014 nothing is auto-discarded or auto-served)</h2><pre>' + esc(d.brief) + '</pre><p>Thresholds: cold holding 41\u00b0F or below; hot holding 135\u00b0F or above; freezer 0\u00b0F or below; danger zone 41\u2013135\u00b0F; over 4 hours in the zone = discard (reheating does not reset the clock); cooling 135\u219270\u00b0F within 2 hours, then to 41\u00b0F within 6 hours total. Blank readings are reported, never filled in. This report catches out-of-range temperatures and missed cooling clocks before service \u2014 it does not claim to prevent food poisoning.</p></body></html>';\nreturn [{json: {html, business: d.business, log_date: d.log_date, verdicts: d.verdicts, counts: d.counts, flagged: d.flagged, brief: d.brief, summary: d.summary}}];"
+   }
+  },
+  {
+   "id": "ee1ae142-595c-4684-9a1e-468d1416f31e",
+   "name": "Respond \u2014 Safety Report",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    2340,
+    320
+   ],
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify($json) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json; charset=utf-8"
+       }
+      ]
+     }
+    }
+   }
+  }
+ ],
+ "pinData": {},
+ "settings": {
+  "executionOrder": "v1"
+ }
+}

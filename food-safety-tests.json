@@ -1,0 +1,97 @@
+{
+  "business": "Spice House restaurant",
+  "log_date": "2026-12-05",
+  "rules": {
+    "cold_holding_f": "<= 41 SAFE",
+    "hot_holding_f": ">= 135 SAFE",
+    "danger_zone_f": "41 to 135",
+    "danger_zone_max_hours": 4,
+    "danger_zone_over_4h": "DISCARD - reheating does not reset the clock",
+    "cooling_stage_1": "135F to 70F within 2 hours",
+    "cooling_stage_2": "70F to 41F within 4 more hours (6 hours total)",
+    "cooling_miss_stage_1": "reheat to 165F and restart the clock, or discard",
+    "cooling_miss_total": "DISCARD - no reheat exception",
+    "freezer_f": "<= 0 SAFE",
+    "missing_reading": "UNKNOWN - excluded from SAFE count, manual check required, never guessed"
+  },
+  "tests": [
+    {
+      "id": "A",
+      "name": "Full day log - 6 units",
+      "readings": [
+        {
+          "unit": "Walk-in fridge",
+          "temp_f": 38,
+          "verdict": "SAFE"
+        },
+        {
+          "unit": "Freezer",
+          "temp_f": -2,
+          "verdict": "SAFE"
+        },
+        {
+          "unit": "Hot well (soup)",
+          "temp_f": 142,
+          "verdict": "SAFE"
+        },
+        {
+          "unit": "Salad prep table",
+          "temp_f": 47,
+          "hours_in_zone": 2.5,
+          "verdict": "ACTION - chill now, re-check in 30 min; under 4h so still saveable"
+        },
+        {
+          "unit": "Cooling batch (chicken stock)",
+          "stage1_hours": 1.75,
+          "stage1_to_f": 70,
+          "total_hours": 5.5,
+          "total_to_f": 41,
+          "verdict": "SAFE - both cooling stages pass"
+        },
+        {
+          "unit": "Cooked rice",
+          "temp_f": 118,
+          "hours_in_zone": 4.5,
+          "verdict": "DISCARD - over 4h in the danger zone; reheating does not reset the clock"
+        }
+      ],
+      "result": "4 SAFE (incl. cooling batch), 1 ACTION, 1 DISCARD"
+    },
+    {
+      "id": "B",
+      "name": "Cooling misses stage 1",
+      "reading": "Soup 135F to 78F at the 2-hour mark - missed 70F",
+      "verdict": "REHEAT-RESTART - reheat to 165F and restart the cooling clock, or discard"
+    },
+    {
+      "id": "C",
+      "name": "Cooling misses the 6-hour total",
+      "reading": "Reached 70F in 1.5h (stage 1 PASS) but still 48F at 6 hours - missed 41F",
+      "verdict": "DISCARD - no reheat exception once the 6-hour total is missed"
+    },
+    {
+      "id": "D",
+      "name": "Blank reading excluded + UNKNOWN flag",
+      "entry": "Walk-in fridge temp blank / sensor missing",
+      "result": "excluded from the SAFE count, flagged UNKNOWN, manual check required - never guessed"
+    },
+    {
+      "id": "E",
+      "name": "Exact boundaries",
+      "readings": [
+        {
+          "unit": "Cold unit at exactly 41F",
+          "verdict": "SAFE (41F or below)"
+        },
+        {
+          "unit": "Hot unit at exactly 135F",
+          "verdict": "SAFE (135F or above)"
+        },
+        {
+          "unit": "Prep unit at 42F for 30 min",
+          "verdict": "ACTION - inside the danger zone, clock started"
+        }
+      ]
+    }
+  ]
+}
